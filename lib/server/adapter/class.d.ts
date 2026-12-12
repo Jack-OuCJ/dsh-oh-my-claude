@@ -636,7 +636,8 @@ export declare class ClaudeCodeAdapter extends LlmAdapter {
         thinkingDisplay: import("@deepseek-ai/schemastery").default<"" | "highlights" | "omitted" | "summarized", "" | "highlights" | "omitted" | "summarized", "defined">;
         replayToolTextLimit: import("@deepseek-ai/schemastery").default<number, number, "defined">;
         dshTools: import("@deepseek-ai/schemastery").default<boolean, boolean, "defined">;
-        systemPrompt: import("@deepseek-ai/schemastery").default<"claude" | "dsh", "claude" | "dsh", "defined">;
+        systemPrompt: import("@deepseek-ai/schemastery").default<"append" | "claude" | "dsh", "append" | "claude" | "dsh", "defined">;
+        engineSystemPrompt: import("@deepseek-ai/schemastery").default<"append" | "dsh", "append" | "dsh", "defined">;
         verbatimPrompts: import("@deepseek-ai/schemastery").default<boolean, boolean, "defined">;
         isolate: import("@deepseek-ai/schemastery").default<boolean, boolean, "defined">;
         fastMode: import("@deepseek-ai/schemastery").default<boolean, boolean, "defined">;

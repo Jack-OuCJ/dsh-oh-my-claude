@@ -4,7 +4,7 @@ import { blankSessionTarget, loadSessionDefault } from "./new-session-default.js
 import type { RememberedModel } from "./new-session-default.js";
 import { t, useLocale } from "./i18n.js";
 import type { CSSProperties, ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ROUTE,
   T,
@@ -33,7 +33,7 @@ import { COMPACT_AT, COMPACT_AT_CHOICES, compactThreshold } from "./nudge.js";
 import { BOXES_EVENT, SETTINGS_EVENT } from "./picker.js";
 import { LiveNote } from "./live-note.js";
 import { useReducedMotion } from "./reduced-motion.js";
-import { newestWins, seed, subscribe } from "./events.js";
+import { newestWins, promptModeKey, promptSentIn, seed, subscribe } from "./events.js";
 import type { EventData } from "./events.js";
 import { useViewRead } from "./view-read.js";
 import { CustomModelsEditor, putCustomModels } from "./custom-models.js";
@@ -981,9 +981,8 @@ function ContextBox({
 
 /** A block this card cannot move, drawn disabled with the reason beside it rather than in a title,
  *  so it is not mouse-only. Listing it is the point: a block that vanishes from the list is worse
- *  than one the owner can see and not turn off. Checked means it reaches Claude Code; the one row
- *  that draws clear is dsh's system prompt, which the adapter has always dropped. It is backed by
- *  no hint key at all, so there is nothing here for a later edit to wire up by mistake. */
+ *  than one the owner can see and not turn off. Checked reflects the configuration, not a switch
+ *  this card can change. */
 function ContextFixed({
   source,
   label,
@@ -1028,6 +1027,9 @@ export function ContextSwitch({ ctx }: { ctx: ClientCtx }) {
   const off = !on;
   const sizes = useContextSizes(ctx);
   const claudeMd = useClaudeMd(ctx);
+  const sessionId = openSessionId(ctx);
+  const provider = sessionId ? claudeProviderOf(ctx, sessionId) : undefined;
+  const promptSent = useSystemPromptSent(ctx, provider, sessionId, on);
 
   // The two switchable blocks and nothing else. The runtime snapshot, the tools guidance and the
   // CLAUDE.md copy are all still sent (or already dropped) whatever this switch says, so counting
@@ -1111,14 +1113,14 @@ export function ContextSwitch({ ctx }: { ctx: ClientCtx }) {
               checked={claudeMd?.disabledBy === undefined}
             />
             <div style={{ color: T.muted, fontSize: 12, marginTop: 6 }}>
-              {t("main.settingsUi.whatDshWritesNeverSends")}
+              {t("main.settingsUi.promptMode")}
             </div>
             <ContextFixed
               source="system"
               label={t("main.settingsUi.ctxSystem")}
               why={t("main.settingsUi.ctxSystemWhy")}
               chars={undefined}
-              checked={false}
+              checked={promptSent}
             />
             <div style={{ color: T.faint, fontSize: 12, marginTop: 6 }}>
               {t("main.settingsUi.ctxCaption")}
@@ -1140,7 +1142,7 @@ type ChatFlow = {
 const ROW_MASK_STYLE_ID = "dsh-oh-my-claude-context-rows";
 
 /** Per mount and session, whether its turns pass dsh's system prompt on: the mount's
- *  `systemPrompt: dsh`, or engine mode for the session's dsh mode. Dropped on `HINTS_EVENT`, since a
+ *  `systemPrompt: dsh` or `append`, or engine mode for the session's dsh mode. Dropped on `HINTS_EVENT`, since a
  *  mode ticked or cleared there moves its sessions in or out of engine mode. */
 const promptModes = new Map<string, Promise<boolean>>();
 
@@ -1162,24 +1164,26 @@ subscribe("system-prompt", (session, data) => {
   }
 });
 
-/** Whether `frame` says mount `provider` sends dsh's system prompt. */
-const promptSentIn = (frame: EventData["system-prompt"], provider: string): boolean =>
-  (Object.hasOwn(frame.modes, provider) ? frame.modes[provider] : frame.fallback) === "dsh";
-
-/** Whether session `sessionId` on mount `provider` sends dsh's system prompt to Claude; false until
- *  the answer lands, and false on a failed read, which keeps the row folded as it always was.
- *  Asked only once the session has rows (`started`): a blank session has no mode on the server
- *  yet, so an earlier answer would be the mount's alone. Re-read when the hints store changes, so
- *  ticking the session's mode for engine mode shows. */
+/** Whether this mount and preset are configured to send dsh's system prompt. The chat waits for
+ *  rows, but an imported transcript already has rows before dsh records the first preset. Follow
+ *  the same list projection as dsh's preset picker, even if the stream stays open throughout. */
 function useSystemPromptSent(
+  ctx: ClientCtx,
   provider: string | undefined,
   sessionId: string | undefined,
-  started: boolean,
+  enabled: boolean,
 ): boolean {
-  // The answer is kept with the key it is for, so a tab that moves to another session never shows
-  // the last one's until its own read lands.
+  const watch = useCallback(
+    (notify: () => void) => ctx.sessions.list.subscribe?.(notify) ?? (() => {}),
+    [ctx],
+  );
+  const preset = useSyncExternalStore(watch, () =>
+    sessionId
+      ? ctx.sessions.list.getSnapshot()?.byId[sessionId]?.projectionValues?.agentPreset
+      : undefined,
+  );
   const [sent, setSent] = useState<{ key: string; value: boolean } | undefined>();
-  const key = `${provider}\n${sessionId}`;
+  const key = promptModeKey(provider, sessionId, preset);
   useEffect(() => {
     let live = true;
     // Newest read wins: a hints change starts a fresh read, and the one still out from before it
@@ -1192,12 +1196,21 @@ function useSystemPromptSent(
     /** Puts this key's answer on screen, asking the server only when no read is cached. While the
      *  stream is opening for the session, its snapshot answers instead (see the subscription). */
     const show = () => {
-      if (provider === undefined || sessionId === undefined || !started) {
+      if (provider === undefined || sessionId === undefined || !enabled) {
         return;
       }
 
       latest += 1;
       const mine = latest;
+      const frame = promptFrames.get(sessionId);
+      const pushed = frame && promptSentIn(frame, provider, preset);
+
+      if (pushed !== undefined) {
+        setSent({ key, value: pushed });
+
+        return;
+      }
+
       const cached = promptModes.get(key);
 
       if (cached !== undefined) {
@@ -1206,23 +1219,13 @@ function useSystemPromptSent(
         return;
       }
 
-      const frame = promptFrames.get(sessionId);
-
-      if (frame !== undefined) {
-        const value = promptSentIn(frame, provider);
-        promptModes.set(key, Promise.resolve(value));
-        setSent({ key, value });
-
-        return;
-      }
-
       cancelRead?.();
-      cancelRead = seed("system-prompt", sessionId, (fresh) => {
+      cancelRead = seed("system-prompt", sessionId, () => {
         const q = `provider=${encodeURIComponent(provider)}&session=${encodeURIComponent(sessionId)}`;
 
         const read = fetch(`${ROUTE}/system-prompt?${q}`)
           .then((r) => readJson<{ mode?: string }>(r))
-          .then((r) => r.mode === "dsh")
+          .then((r) => r.mode === "dsh" || r.mode === "append")
           .catch(() => {
             promptModes.delete(key);
 
@@ -1230,7 +1233,7 @@ function useSystemPromptSent(
           });
 
         promptModes.set(key, read);
-        void read.then((value) => live && mine === latest && fresh() && setSent({ key, value }));
+        void read.then((value) => live && mine === latest && setSent({ key, value }));
       });
     };
 
@@ -1240,17 +1243,12 @@ function useSystemPromptSent(
       show();
     };
 
-    // The snapshot answers for every mount; this row takes its own. Only once the session has
-    // rows: a blank session has no preset yet, so the answer would be the mount's alone.
-    const offSnapshot = subscribe("system-prompt", (session, data) => {
-      if (session !== sessionId || provider === undefined || !started || !data.exact || !live) {
-        return;
+    // The module subscription has stored this frame. If it came from an earlier preset it still
+    // ended seed's wait, so show must fall back to the route rather than just ignore the frame.
+    const offSnapshot = subscribe("system-prompt", (session) => {
+      if (session === sessionId && live) {
+        show();
       }
-
-      const value = promptSentIn(data, provider);
-      latest += 1;
-      promptModes.set(key, Promise.resolve(value));
-      setSent({ key, value });
     });
 
     show();
@@ -1262,7 +1260,7 @@ function useSystemPromptSent(
       offSnapshot();
       window.removeEventListener(HINTS_EVENT, changed);
     };
-  }, [provider, sessionId, key, started]);
+  }, [provider, sessionId, key, enabled, preset]);
 
   return sent?.key === key && sent.value;
 }
@@ -1315,7 +1313,7 @@ function ChatRowMask({
   const nodes = useChat((chat) => chat.nodes);
   const mine = sessionId !== undefined && isClaudeSession(ctx, sessionId);
   const provider = sessionId === undefined ? undefined : claudeProviderOf(ctx, sessionId);
-  const promptSent = useSystemPromptSent(provider, sessionId, order.length > 0);
+  const promptSent = useSystemPromptSent(ctx, provider, sessionId, order.length > 0);
   // The node map is a new object on every streamed chunk, and the walk below visits every row in
   // the conversation, so keying the memo on the map made a long turn quadratic in the length of
   // the transcript. What decides a row's masking is its source kind, fixed when the row is made,

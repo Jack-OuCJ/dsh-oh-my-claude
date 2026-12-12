@@ -160,17 +160,17 @@ export function statusRoutes(c: RouteCtx): RouteHandler {
     // prompt" row is a true receipt only when it was passed on, by the mount's config or, for a
     // session (`?session=`) in a mode ticked for engine mode, by that. No CLI is asked.
     if (req.method === "GET" && url.pathname === `${ROUTE_PREFIX}/system-prompt`) {
-      const own = boxOf(url).systemPrompt ?? "claude";
+      const { systemPrompt: own = "claude", engineSystemPrompt } = boxOf(url);
       const session = url.searchParams.get("session");
 
-      if (own === "dsh" || !session) {
+      if (!session || own === (engineSystemPrompt ?? "dsh")) {
         return json(res, 200, { mode: own });
       }
 
       const hints = await readHints(join(STATE_DIR, "hints.json")).catch(() => ({}));
       const sent = engineSendsDshPrompt(hints, presetOfSession(c.ctx, session));
 
-      return json(res, 200, { mode: systemPromptMode(own, sent) });
+      return json(res, 200, { mode: systemPromptMode(own, sent, engineSystemPrompt) });
     }
 
     if (req.method === "GET" && url.pathname === `${ROUTE_PREFIX}/models`) {

@@ -103,7 +103,8 @@ export type Config = {
   toolTextLimit: number;
   dshTools: boolean;
   refusalAsFailure: boolean;
-  systemPrompt: "claude" | "dsh";
+  systemPrompt: "claude" | "dsh" | "append";
+  engineSystemPrompt: "dsh" | "append";
   verbatimPrompts: boolean;
   isolate: boolean;
   replayToolTextLimit: number;
@@ -271,10 +272,16 @@ export const Config = z.object({
     .default(true)
     .description("Expose dsh tools (subagents, jobs, skills...) to Claude Code over MCP"),
   systemPrompt: z
-    .union(["claude", "dsh"])
+    .union(["claude", "dsh", "append"])
     .default("claude")
     .description(
-      "Whose system prompt Claude reads. 'claude': Claude Code's own, with the plugin's dsh tool guidance appended; dsh's system prompt is not sent. 'dsh': dsh's system prompt replaces Claude Code's (--system-prompt, recorded fresh on every spawn), followed by the tool guidance, and dsh's mid-session system updates go into the turn as system lines, so Claude reads what a native model would. A changed dsh prompt starts a new Claude process on the session's next turn",
+      "Whose system prompt Claude reads. 'claude': Claude Code's own, with the plugin's dsh tool guidance appended; dsh's system prompt is not sent. 'dsh': dsh's system prompt replaces Claude Code's (--system-prompt, recorded fresh on every spawn), followed by the tool guidance, and dsh's mid-session system updates go into the turn as system lines, so Claude reads what a native model would. 'append': Claude Code's own system prompt stays whole and dsh's system prompt follows it, with the tool guidance (--append-system-prompt, recorded fresh on every spawn); for a gateway that only accepts a request carrying Claude Code's full prompt, where 'dsh' is refused with a 400. dsh's mid-session system updates go into the turn as system lines, as under 'dsh'. A changed dsh prompt starts a new Claude process on the session's next turn",
+    ),
+  engineSystemPrompt: z
+    .union(["dsh", "append"])
+    .default("dsh")
+    .description(
+      "What engine mode sets `systemPrompt` to for a session in a ticked mode. 'dsh': dsh's system prompt replaces Claude Code's. 'append': dsh's system prompt follows Claude Code's own, which stays whole; pick it when the model gateway refuses a request that does not carry Claude Code's full prompt",
     ),
   verbatimPrompts: z
     .boolean()

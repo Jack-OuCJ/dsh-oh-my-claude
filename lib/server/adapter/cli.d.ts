@@ -86,8 +86,8 @@ export declare function dshToolsGuidance(tools?: ReadonlyArray<ToolSchema>, buil
 export declare function buildArgs({ model, reasoningEffort, system, purpose, config, session, accessMode, flags, promptText, mcp, temporary, permissionMode, dshSystem, testGate, mcpAllow, untrusted, }: Pick<GenerateOptions<string>, "reasoningEffort" | "system" | "purpose"> & {
     /** The run's folder is not trusted (`folderTrust`): its project settings are left out. */
     untrusted?: boolean;
-    /** dsh's own system prompt (`dshSystemPrompt`), passed only under `systemPrompt: dsh`. It
-     *  replaces Claude Code's prompt rather than following it. */
+    /** dsh's own system prompt (`dshSystemPrompt`), passed only under `systemPrompt: dsh` or `append`.
+     *  Under `dsh` it replaces Claude Code's prompt; under `append` it follows it. */
     dshSystem?: string | undefined;
     model: string | undefined;
     config: Schemastery.TypeT<typeof Config>;

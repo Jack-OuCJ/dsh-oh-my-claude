@@ -755,7 +755,8 @@ export interface MountBox {
     command?: string;
     sshHost?: string;
     /** The mount's `systemPrompt` config; absent reads as `claude`, the default. */
-    systemPrompt?: "claude" | "dsh";
+    systemPrompt?: "claude" | "dsh" | "append";
+    engineSystemPrompt?: "dsh" | "append";
     /** The mount's `loginKey` (class.ts): what `liveCount` compares, so a status read for an account
      *  counts that account's processes, not This box's. Absent for the fallback box (this box). */
     loginKey?: string;

@@ -9,13 +9,15 @@ import type { TestGateRun } from "../test-gate.js";
 import { readRunFile, runDirIn } from "../test-gate-files.js";
 import { ENGINE_ON_KEY, engineSendsDshPrompt, presetOfSession } from "./engine-mode.js";
 
-/** Whose system prompt a session's turns carry: dsh's, or Claude Code's own. */
-export type SystemPromptMode = "claude" | "dsh";
+/** A mount keeps Claude's prompt, replaces it with dsh's, or appends dsh's to it. */
+export type SystemPromptMode = "claude" | "dsh" | "append";
 
-/** The mode a session's turns run with: the mount's own `dsh` always, else dsh's when engine mode
- *  sends it for the session's preset (`sends`), else the mount's own. */
-export const systemPromptMode = (own: SystemPromptMode, sends: boolean): SystemPromptMode =>
-  own === "dsh" || sends ? "dsh" : own;
+/** Apply the same preset override as engineOverlay, unless the preset skips this option. */
+export const systemPromptMode = (
+  own: SystemPromptMode,
+  sends: boolean,
+  engine: "dsh" | "append" = "dsh",
+): SystemPromptMode => (sends ? engine : own);
 
 /** The `GET /starter` body: the session's saved opener and the default one, "" for none. */
 export const starterReply = (
@@ -47,7 +49,7 @@ export interface LateSnapshotDeps {
   stateDir: string;
   hints: () => Promise<Readonly<Record<string, boolean | number>>>;
   ctx: PluginContext | undefined;
-  mounts: () => Iterable<readonly [string, SystemPromptMode | undefined]>;
+  mounts: () => Iterable<readonly [string, SystemPromptMode | undefined, ("dsh" | "append")?]>;
 }
 
 /**
@@ -85,18 +87,20 @@ export async function lateSnapshot(
     const sends = engineSendsDshPrompt(hints, preset);
 
     const modes = Object.fromEntries(
-      [...deps.mounts()].map(([id, own]) => [id, systemPromptMode(own ?? "claude", sends)]),
+      [...deps.mounts()].map(([id, own, engine]) => [
+        id,
+        systemPromptMode(own ?? "claude", sends, engine),
+      ]),
     );
 
-    // Sent only when exact: the answer holds for the session's whole life, since its preset is
-    // known or engine mode is off (then the preset does not matter). A blank session, or one dsh
-    // has not loaded, has no preset here, so with engine mode on its answer would be the mount's
-    // alone: no frame then, and the row reads its route as it always did.
+    // A blank or imported session can change preset before its first turn under a recorded one.
+    // Stamp the frame so the client can discard it after a switch. Without a known preset under
+    // engine mode, the mount alone cannot answer: let the row read its route.
     if (preset !== null || hints[ENGINE_ON_KEY] !== true) {
       out.push({
         kind: "system-prompt",
         session,
-        data: { modes, fallback: systemPromptMode("claude", sends), exact: true },
+        data: { modes, fallback: systemPromptMode("claude", sends), preset, exact: true },
       });
     }
   } catch {

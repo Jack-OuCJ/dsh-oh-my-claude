@@ -70,6 +70,26 @@ assert.equal(base.isolate, false, "the plugin's own config is not edited");
 
 assert.notEqual(engineDigest(engine), undefined, "so the process spec keys a new process");
 
+// `engineSystemPrompt: append` sets the option to the mode that keeps Claude Code's own prompt
+// whole, and every other option of the bundle is the same.
+const appendEngine = engineOverlay(new Config({ engineSystemPrompt: "append" }), on, "engine");
+
+assert.equal(appendEngine.systemPrompt, "append");
+
+assert.equal(appendEngine.isolate, true, "the rest of the bundle still applies");
+
+assert.equal(base.engineSystemPrompt, "dsh", "the default is the replacing mode");
+
+assert.equal(
+  engineOverlay(
+    new Config({ engineSystemPrompt: "append" }),
+    { ...on, "engineSkip:engine:systemPrompt": true },
+    "engine",
+  ).systemPrompt,
+  "claude",
+  "a cleared systemPrompt box leaves Claude Code's own prompt, whichever mode it would set",
+);
+
 // A skipped option keeps the config's own value.
 const noIsolate = engineOverlay(base, { ...on, "engineSkip:engine:isolate": true }, "engine");
 

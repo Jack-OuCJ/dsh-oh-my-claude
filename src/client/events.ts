@@ -243,8 +243,10 @@ export interface EventData {
   /** In the snapshot: the session's system-prompt mode on every Claude mount, by mount id, and the
    *  answer for a mount not listed; the route answers one mount's `{ mode }`. */
   "system-prompt": {
-    modes: Record<string, "claude" | "dsh">;
+    modes: Record<string, "claude" | "dsh" | "append">;
     fallback: "claude" | "dsh";
+    /** The preset when this frame was built. Older servers omit it. */
+    preset?: string | null;
     /** False for a blank session under engine mode: its preset is not known yet. */
     exact: boolean;
   };
@@ -277,6 +279,31 @@ export interface EventData {
   /** The session's Claude context was compacted; the context nudge drops its old figure. */
   compacted: Record<string, never>;
   ping: Record<string, never>;
+}
+
+/** An imported session can have a transcript before a preset. Its old HTTP answer must not
+ *  become the answer for the preset recorded on its first turn. */
+export const promptModeKey = (
+  provider: string | undefined,
+  session: string | undefined,
+  preset: string | null | undefined,
+): string => `${provider}\n${session}\n${preset ?? ""}`;
+
+/** Undefined asks for a fresh read: an exact frame can still predate a preset selection. */
+export function promptSentIn(
+  frame: EventData["system-prompt"],
+  provider: string,
+  preset: string | null | undefined,
+): boolean | undefined {
+  if (
+    !frame.exact ||
+    (preset !== undefined && frame.preset !== undefined && frame.preset !== preset)
+  ) {
+    return undefined;
+  }
+
+  const mode = Object.hasOwn(frame.modes, provider) ? frame.modes[provider] : frame.fallback;
+  return mode === "dsh" || mode === "append";
 }
 
 /** The event names the stream carries; each is registered as its own EventSource listener. */

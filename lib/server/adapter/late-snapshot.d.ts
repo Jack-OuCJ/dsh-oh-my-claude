@@ -1,11 +1,10 @@
 import type { PluginContext } from "../dsh.js";
 import type { OmcEvent } from "../events.js";
 import type { TestGateRun } from "../test-gate.js";
-/** Whose system prompt a session's turns carry: dsh's, or Claude Code's own. */
-export type SystemPromptMode = "claude" | "dsh";
-/** The mode a session's turns run with: the mount's own `dsh` always, else dsh's when engine mode
- *  sends it for the session's preset (`sends`), else the mount's own. */
-export declare const systemPromptMode: (own: SystemPromptMode, sends: boolean) => SystemPromptMode;
+/** A mount keeps Claude's prompt, replaces it with dsh's, or appends dsh's to it. */
+export type SystemPromptMode = "claude" | "dsh" | "append";
+/** Apply the same preset override as engineOverlay, unless the preset skips this option. */
+export declare const systemPromptMode: (own: SystemPromptMode, sends: boolean, engine?: "dsh" | "append") => SystemPromptMode;
 /** The `GET /starter` body: the session's saved opener and the default one, "" for none. */
 export declare const starterReply: (starters: ReadonlyMap<string, string> | undefined, session: string) => {
     session: string;
@@ -24,7 +23,7 @@ export interface LateSnapshotDeps {
     stateDir: string;
     hints: () => Promise<Readonly<Record<string, boolean | number>>>;
     ctx: PluginContext | undefined;
-    mounts: () => Iterable<readonly [string, SystemPromptMode | undefined]>;
+    mounts: () => Iterable<readonly [string, SystemPromptMode | undefined, ("dsh" | "append")?]>;
 }
 /**
  * The open session's starter, test-gate run and system-prompt modes, for a stream that serves

@@ -15,8 +15,9 @@ export declare const engineSkipKey: (option: EngineOption, preset: string) => st
 export declare const ENGINE_OPTIONS: readonly ["systemPrompt", "builtinTools", "toolLoading", "followToolSet", "verbatimPrompts", "isolate", "thinkingDisplay"];
 /** One of the config keys engine mode sets. */
 export type EngineOption = (typeof ENGINE_OPTIONS)[number];
-/** The part of the plugin's config engine mode reads and writes. */
-type EngineKeys = Pick<Config, EngineOption>;
+/** The part of the plugin's config engine mode reads and writes. `engineSystemPrompt` is read only:
+ *  it picks which of the two system prompt modes the `systemPrompt` option sets. */
+type EngineKeys = Pick<Config, EngineOption> & Partial<Pick<Config, "engineSystemPrompt">>;
 /** Whether engine mode sends dsh's system prompt for a session under `preset`: on for the preset,
  *  and its `systemPrompt` box not cleared. The chat's row mask asks this, beside the mount's own
  *  `systemPrompt`, to tell whether dsh's "System prompt" row reached Claude. */

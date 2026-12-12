@@ -240,4 +240,52 @@ assert.equal(valueOf(old, "--system-prompt"), undefined);
 
 assert.equal(valueOf(old, "--append-system-prompt"), "sys");
 
+// `append`: Claude Code's own prompt stays whole and dsh's follows it, for a gateway that refuses a
+// request without Claude Code's full prompt. Nothing replaces it, so there is no `--system-prompt`.
+const appended = buildArgs({
+  model: "m",
+  system: "sys",
+  config: new Config({ systemPrompt: "append" }),
+  dshSystem: "You are Sakina.",
+  mcp: { url: "http://x", tools },
+});
+
+assert.equal(valueOf(appended, "--system-prompt"), undefined, "Claude Code's prompt is not replaced");
+
+assert.ok(
+  valueOf(appended, "--append-system-prompt")?.startsWith("You are Sakina.\n\ndsh tools are"),
+  "dsh's prompt, then the tool guidance",
+);
+
+assert.ok(
+  !valueOf(appended, "--append-system-prompt")?.includes("sys"),
+  "the call's own `system` is already inside dsh's prompt, so it is not sent twice",
+);
+
+assert.equal(valueOf(appended, "--system-prompt-snapshot"), "off", "a changed dsh prompt arrives");
+
+// A side call (title, compaction) carries no dsh prompt: it keeps the plain path under `append`.
+const side = buildArgs({
+  model: "m",
+  system: "sys",
+  purpose: "title",
+  config: new Config({ systemPrompt: "append" }),
+});
+
+assert.equal(valueOf(side, "--append-system-prompt"), "sys");
+
+assert.equal(valueOf(side, "--system-prompt"), undefined);
+
+// A CLI without `--append-system-prompt` sends nothing rather than dying on an unknown option.
+const bare = buildArgs({
+  model: "m",
+  config: new Config({ systemPrompt: "append" }),
+  dshSystem: "You are Sakina.",
+  flags: new Set(["--system-prompt"]),
+});
+
+assert.equal(valueOf(bare, "--system-prompt"), undefined);
+
+assert.equal(valueOf(bare, "--append-system-prompt"), undefined);
+
 console.log("system-prompt: ok");

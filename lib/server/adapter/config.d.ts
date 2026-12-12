@@ -53,7 +53,8 @@ export type Config = {
     toolTextLimit: number;
     dshTools: boolean;
     refusalAsFailure: boolean;
-    systemPrompt: "claude" | "dsh";
+    systemPrompt: "claude" | "dsh" | "append";
+    engineSystemPrompt: "dsh" | "append";
     verbatimPrompts: boolean;
     isolate: boolean;
     replayToolTextLimit: number;
@@ -122,7 +123,8 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     thinkingDisplay: z<"" | "highlights" | "omitted" | "summarized", "" | "highlights" | "omitted" | "summarized", "defined">;
     replayToolTextLimit: z<number, number, "defined">;
     dshTools: z<boolean, boolean, "defined">;
-    systemPrompt: z<"claude" | "dsh", "claude" | "dsh", "defined">;
+    systemPrompt: z<"append" | "claude" | "dsh", "append" | "claude" | "dsh", "defined">;
+    engineSystemPrompt: z<"append" | "dsh", "append" | "dsh", "defined">;
     verbatimPrompts: z<boolean, boolean, "defined">;
     isolate: z<boolean, boolean, "defined">;
     fastMode: z<boolean, boolean, "defined">;
@@ -177,7 +179,8 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     thinkingDisplay: z<"" | "highlights" | "omitted" | "summarized", "" | "highlights" | "omitted" | "summarized", "defined">;
     replayToolTextLimit: z<number, number, "defined">;
     dshTools: z<boolean, boolean, "defined">;
-    systemPrompt: z<"claude" | "dsh", "claude" | "dsh", "defined">;
+    systemPrompt: z<"append" | "claude" | "dsh", "append" | "claude" | "dsh", "defined">;
+    engineSystemPrompt: z<"append" | "dsh", "append" | "dsh", "defined">;
     verbatimPrompts: z<boolean, boolean, "defined">;
     isolate: z<boolean, boolean, "defined">;
     fastMode: z<boolean, boolean, "defined">;

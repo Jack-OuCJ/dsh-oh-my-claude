@@ -360,7 +360,7 @@ export const en = {
   "main.settingsUi.chars": "{n} chars",
   "main.settingsUi.contextTitle": "dsh context",
   "main.settingsUi.contextDesc":
-    "What dsh adds to every prompt besides what you typed. Off by default, so a new session sees your prompt, its own CLAUDE.md and nothing else. A session already running keeps whatever dsh sent it before the switch moved.",
+    "Include workspace instructions and the dsh skill catalog. Off by default. This does not change the system prompt or remove context already sent.",
   "main.settingsUi.offIsSaving": "Off is saving",
   "main.settingsUi.offWouldSave": "Off would save",
   "main.settingsUi.aTurnGoingBy": " a turn, going by the last turn in this workspace.",
@@ -375,15 +375,15 @@ export const en = {
     "Follows the dshTools setting in the plugin config, not this card.",
   "main.settingsUi.whatClaudeLoads": "What Claude Code loads on its own",
   "main.settingsUi.ctxClaudeMd": "Your CLAUDE.md files",
-  "main.settingsUi.whatDshWritesNeverSends": "What dsh writes down but never sends",
+  "main.settingsUi.promptMode": "System prompt for the current Claude session",
   "main.settingsUi.ctxSystem": "dsh system prompt",
   "main.settingsUi.ctxSystemWhy":
-    "dsh records it on the session, this plugin has never passed it to Claude Code.",
+    "When checked, the configuration replaces Claude Code’s prompt or appends dsh’s prompt to it.",
   "main.settingsUi.ctxCaption":
     "AGENTS.md Claude Code never reads, so a repo whose only instruction file is AGENTS.md goes unguided with that box clear. The skill catalog says nothing a session can use when dsh tools are off, and it is usually the largest block on this list.",
   "main.settingsUi.engineTitle": "Claude as dsh's engine",
   "main.settingsUi.engineDesc":
-    "Sessions started in a mode you tick run Claude Code as the model only: dsh's prompt and tools, none of your Claude Code settings. Every other session stays as it is. A session in one of these modes picks a change up on its next turn.",
+    "Use Claude Code as the model for sessions in the selected modes. Choose which dsh prompt and tool settings to apply below. Changes take effect on the next turn.",
   "main.settingsUi.enginePresets": "Modes that use it",
   "main.settingsUi.engineNoPresets": "This dsh lists no modes.",
   "main.settingsUi.engineModeStandard": "Standard mode",
@@ -395,7 +395,8 @@ export const en = {
   "main.settingsUi.engineModesJoin": ", ",
   "main.settingsUi.engineOptions": "What it changes",
   "main.settingsUi.engineOptSystemPrompt": "dsh's system prompt",
-  "main.settingsUi.engineOptSystemPromptHint": "in place of Claude Code's",
+  "main.settingsUi.engineOptSystemPromptHint":
+    "replaces or follows Claude Code's prompt, as set by engineSystemPrompt",
   "main.settingsUi.engineOptBuiltinTools": "dsh's file and shell tools",
   "main.settingsUi.engineOptBuiltinToolsHint": "Claude Code's own are left out",
   "main.settingsUi.engineOptToolLoading": "dsh's tools loaded up front",
@@ -1066,7 +1067,7 @@ export const zh = {
   "main.settingsUi.chars": "{n} 字符",
   "main.settingsUi.contextTitle": "dsh 上下文",
   "main.settingsUi.contextDesc":
-    "除了你输入的内容之外，dsh 添加到每条提示中的内容。默认关闭，因此新会话只看到你的提示、它自己的 CLAUDE.md，没有其他内容。已在运行的会话会保留开关变动前 dsh 发送的内容。",
+    "允许发送工作区说明和 dsh 技能目录，默认关闭。此开关不影响系统提示词，也不会移除已发送的上下文。",
   "main.settingsUi.offIsSaving": "关闭后正在节省",
   "main.settingsUi.offWouldSave": "关闭后可节省",
   "main.settingsUi.aTurnGoingBy": " 每轮，按本工作区最近一轮计算。",
@@ -1079,14 +1080,14 @@ export const zh = {
   "main.settingsUi.ctxToolsWhy": "遵循插件配置中的 dshTools 设置，而非此卡片。",
   "main.settingsUi.whatClaudeLoads": "Claude Code 自行加载的内容",
   "main.settingsUi.ctxClaudeMd": "你的 CLAUDE.md 文件",
-  "main.settingsUi.whatDshWritesNeverSends": "dsh 记录但从不发送的内容",
-  "main.settingsUi.ctxSystem": "dsh 系统提示",
-  "main.settingsUi.ctxSystemWhy": "dsh 会把它记录在会话上，本插件从未把它传给 Claude Code。",
+  "main.settingsUi.promptMode": "当前 Claude 会话的系统提示词",
+  "main.settingsUi.ctxSystem": "dsh 系统提示词",
+  "main.settingsUi.ctxSystemWhy": "勾选表示已配置为替换 Claude Code 的提示词，或追加在它之后。",
   "main.settingsUi.ctxCaption":
     "Claude Code 从不读取 AGENTS.md，因此一个仅以 AGENTS.md 作为说明文件的仓库，在该项关闭时将失去指引。当 dsh 工具关闭时，技能目录对会话没有任何用处，而它通常是此列表中最大的一块。",
   "main.settingsUi.engineTitle": "Claude 作为 dsh 的引擎",
   "main.settingsUi.engineDesc":
-    "在你勾选的模式下新建的会话，只把 Claude Code 当作模型使用：用 dsh 的提示词和工具，不读你的 Claude Code 设置。其他会话保持不变。这些模式下的会话会在下一轮应用改动。",
+    "在勾选的模式下，把 Claude Code 当作模型使用。你可以在下方选择要应用的 dsh 提示词和工具设置。改动从下一轮生效。",
   "main.settingsUi.enginePresets": "使用它的模式",
   "main.settingsUi.engineNoPresets": "此 dsh 没有可用的模式。",
   "main.settingsUi.engineModeStandard": "标准模式",
@@ -1098,7 +1099,8 @@ export const zh = {
   "main.settingsUi.engineModesJoin": "、",
   "main.settingsUi.engineOptions": "它会改变什么",
   "main.settingsUi.engineOptSystemPrompt": "dsh 的系统提示词",
-  "main.settingsUi.engineOptSystemPromptHint": "替代 Claude Code 的",
+  "main.settingsUi.engineOptSystemPromptHint":
+    "按 engineSystemPrompt 配置，替换 Claude Code 的提示词或追加在它之后",
   "main.settingsUi.engineOptBuiltinTools": "dsh 的文件与命令行工具",
   "main.settingsUi.engineOptBuiltinToolsHint": "不用 Claude Code 自带的",
   "main.settingsUi.engineOptToolLoading": "预先加载 dsh 的工具",

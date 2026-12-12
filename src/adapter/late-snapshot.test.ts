@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PluginContext } from "../dsh.js";
-import { ENGINE_ON_KEY, ENGINE_PRESET_PREFIX } from "./engine-mode.js";
+import { ENGINE_ON_KEY, ENGINE_PRESET_PREFIX, engineSkipKey } from "./engine-mode.js";
 import { lateSnapshot, runReply, starterReply, systemPromptMode } from "./late-snapshot.js";
 import type { LateSnapshotDeps } from "./late-snapshot.js";
 
@@ -72,6 +72,7 @@ assert.deepEqual(await lateSnapshot(deps, null), [], "the tab-wide stream gets n
   assert.deepEqual(prompt, {
     modes: { "claude-code": "claude", "claude-code-box": "dsh" },
     fallback: "claude",
+    preset: "code",
     exact: true,
   });
 }
@@ -85,8 +86,37 @@ hints = { [ENGINE_ON_KEY]: true, [`${ENGINE_PRESET_PREFIX}code`]: true };
   assert.deepEqual(prompt, {
     modes: { "claude-code": "dsh", "claude-code-box": "dsh" },
     fallback: "dsh",
+    preset: "code",
     exact: true,
   });
+}
+
+// A selected preset overrides the mount in either direction; a skipped option keeps its own mode.
+{
+  const mixed: LateSnapshotDeps = {
+    ...deps,
+    mounts: () => [
+      ["replace", "append", "dsh"],
+      ["both", "dsh", "append"],
+    ],
+  };
+  const frame = async () =>
+    (await lateSnapshot(mixed, "s1")).find((e) => e.kind === "system-prompt")?.data;
+  assert.deepEqual(await frame(), {
+    modes: { replace: "dsh", both: "append" },
+    fallback: "dsh",
+    preset: "code",
+    exact: true,
+  });
+  const skip = engineSkipKey("systemPrompt", "code");
+  hints[skip] = true;
+  assert.deepEqual(await frame(), {
+    modes: { replace: "append", both: "dsh" },
+    fallback: "claude",
+    preset: "code",
+    exact: true,
+  });
+  delete hints[skip];
 }
 
 // An id that is not a session id gets no run frame, and the others still go out.

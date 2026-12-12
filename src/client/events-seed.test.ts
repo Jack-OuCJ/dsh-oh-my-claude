@@ -4,7 +4,31 @@
 // in for the browser's, since the test runner has none.
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
-import { OPEN_GRACE_MS, openStream, seed, streamHas, streamOpening } from "./events.js";
+import {
+  OPEN_GRACE_MS,
+  openStream,
+  promptModeKey,
+  promptSentIn,
+  seed,
+  streamHas,
+  streamOpening,
+} from "./events.js";
+
+// An imported chat already has rows before the host records its preset. A first turn or an
+// explicit switch must retire the cached mount-only answer and a snapshot for the old preset.
+{
+  const key = (preset: string | null) => promptModeKey("claude-code", "imported", preset);
+  assert.notEqual(key(null), key("code"));
+  assert.notEqual(key("standard"), key("code"));
+  const frame = { modes: { "claude-code": "append" }, fallback: "claude", exact: true } as const;
+  const selected = { ...frame, preset: "code" };
+  assert.equal(promptSentIn(selected, "claude-code", "code"), true);
+  assert.equal(promptSentIn(selected, "claude-code", "standard"), undefined);
+  assert.equal(promptSentIn({ ...frame, preset: null }, "claude-code", "code"), undefined);
+  assert.equal(promptSentIn(frame, "claude-code", "code"), true, "older server");
+  assert.equal(promptSentIn(selected, "claude-code", undefined), true, "older host");
+  assert.equal(promptSentIn(selected, "other", "code"), false);
+}
 
 /** A stand-in EventSource the test opens, answers and fails by hand. */
 class FakeSource {

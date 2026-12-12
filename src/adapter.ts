@@ -429,6 +429,7 @@ export function apply(ctx: PluginContext, config: Schemastery.TypeT<typeof Confi
         command: other.config.command,
         sshHost: other.config.sshHost,
         systemPrompt: other.config.systemPrompt,
+        engineSystemPrompt: other.config.engineSystemPrompt,
         loginKey: other.loginKey,
       };
     };
@@ -512,7 +513,7 @@ export function apply(ctx: PluginContext, config: Schemastery.TypeT<typeof Confi
               ctx,
               mounts: () =>
                 [...(g[ADAPTER_CURRENT]?.entries() ?? [])].map(
-                  ([id, a]) => [id, a.config.systemPrompt] as const,
+                  ([id, a]) => [id, a.config.systemPrompt, a.config.engineSystemPrompt] as const,
                 ),
             },
             session,

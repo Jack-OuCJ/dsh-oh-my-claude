@@ -38,8 +38,9 @@ export const ENGINE_OPTIONS = [
 /** One of the config keys engine mode sets. */
 export type EngineOption = (typeof ENGINE_OPTIONS)[number];
 
-/** The part of the plugin's config engine mode reads and writes. */
-type EngineKeys = Pick<Config, EngineOption>;
+/** The part of the plugin's config engine mode reads and writes. `engineSystemPrompt` is read only:
+ *  it picks which of the two system prompt modes the `systemPrompt` option sets. */
+type EngineKeys = Pick<Config, EngineOption> & Partial<Pick<Config, "engineSystemPrompt">>;
 
 /** What each option is set to in engine mode. `builtinTools: ["ToolSearch"]` leaves Claude Code
  *  none of its own file or shell tools, so dsh's are served over the bridge in their place. */
@@ -114,7 +115,7 @@ export function engineOverlay<T extends EngineKeys>(
   const set: EngineKeys = out;
 
   if (!skip("systemPrompt")) {
-    set.systemPrompt = ENGINE_VALUES.systemPrompt;
+    set.systemPrompt = config.engineSystemPrompt ?? ENGINE_VALUES.systemPrompt;
   }
 
   if (!skip("builtinTools")) {

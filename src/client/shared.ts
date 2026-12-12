@@ -1339,6 +1339,8 @@ export interface ClientCtx {
             // `projections.faceOf(key)` is. The model selection is in there, which is the only
             // provider a session that has never been opened in this tab can offer.
             projectionValues?: {
+              /** Imported sessions can acquire their first preset after the chat already has rows. */
+              agentPreset?: string | null;
               modelSelection?: {
                 lastUsed?: { provider?: string } | null;
                 next?: { provider?: string } | null;

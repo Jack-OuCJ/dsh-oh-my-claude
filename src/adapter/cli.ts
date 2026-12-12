@@ -431,8 +431,8 @@ export function buildArgs({
 }: Pick<GenerateOptions<string>, "reasoningEffort" | "system" | "purpose"> & {
   /** The run's folder is not trusted (`folderTrust`): its project settings are left out. */
   untrusted?: boolean;
-  /** dsh's own system prompt (`dshSystemPrompt`), passed only under `systemPrompt: dsh`. It
-   *  replaces Claude Code's prompt rather than following it. */
+  /** dsh's own system prompt (`dshSystemPrompt`), passed only under `systemPrompt: dsh` or `append`.
+   *  Under `dsh` it replaces Claude Code's prompt; under `append` it follows it. */
   dshSystem?: string | undefined;
   model: string | undefined;
   config: Schemastery.TypeT<typeof Config>;
@@ -546,7 +546,19 @@ export function buildArgs({
 
   const guidance = mcp ? dshToolsGuidance(mcp.tools, config.builtinTools) : "";
 
-  if (dshSystem !== undefined && supports(flags, "--system-prompt")) {
+  if (dshSystem !== undefined && config.systemPrompt === "append") {
+    // Claude Code's own prompt stays whole and dsh's follows it, with the tool guidance: for a
+    // gateway that refuses a request without Claude Code's full prompt, which `--system-prompt`
+    // below replaces. The snapshot is off for the same reason as there: a recorded prompt would
+    // replay the first dsh prompt on every resume, and one dsh changed would never arrive.
+    if (supports(flags, "--append-system-prompt")) {
+      args.push("--append-system-prompt", [dshSystem, guidance].filter(Boolean).join("\n\n"));
+
+      if (supports(flags, "--system-prompt-snapshot")) {
+        args.push("--system-prompt-snapshot", "off");
+      }
+    }
+  } else if (dshSystem !== undefined && supports(flags, "--system-prompt")) {
     // dsh's prompt stands in for Claude Code's, the tool guidance after it as it would follow
     // Claude Code's. The CLI records a conversation's prompt on its first request and replays that
     // record on every resume, so a prompt dsh changed would never arrive; the snapshot is off for

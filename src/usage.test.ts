@@ -11,6 +11,7 @@ import {
   parseUsageBreakdown,
   readUsage,
   registerUsageRoute,
+  limitStanding,
   stillLimitedUntil,
   usageCredits,
   usageWindows,
@@ -19,6 +20,13 @@ import { tempDir } from "./test-tmp.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fakePluginContext, objectOf, serveRoutes } from "./test-context.js";
 import type { RouteHandler } from "./test-context.js";
+
+/** Poll `cond` every 5 ms for up to 2 s; a fixed sleep flakes under a loaded suite. */
+async function until(cond: () => boolean | Promise<boolean>): Promise<void> {
+  for (let i = 0; i < 400 && !(await cond()); i++) {
+    await sleep(5);
+  }
+}
 
 // The endpoint names a slightly different instant on every read; both land on the same minute.
 assert.deepEqual(
@@ -141,8 +149,15 @@ assert.equal(!noHeader.ok && noHeader.retryAfterMs, 60_000);
   const reply = (status: number, json: () => Promise<object> = async () => ({})) =>
     readUsage(async () => ({ status, json }), home);
 
-  assert.deepEqual(await reply(401), { ok: false, error: "login expired: run claude auth login" });
-  assert.deepEqual(await reply(503), { ok: false, error: "HTTP 503" });
+  assert.deepEqual(await reply(401), {
+    ok: false,
+    loggedOut: true,
+    error: "login expired: log in again under Settings, Oh My Claude, Boxes",
+  });
+  assert.deepEqual(await reply(503), {
+    ok: false,
+    error: "Anthropic answered with an error (HTTP 503)",
+  });
 
   const html = await reply(200, async () => {
     throw new SyntaxError("Unexpected token <");
@@ -164,6 +179,13 @@ assert.equal(!noHeader.ok && noHeader.retryAfterMs, 60_000);
 
   assert.equal(none.ok, false);
   assert.equal(called, false, "no request without a login");
+
+  // A login whose token ran out is not a missing one: Claude renews it by itself.
+  const over = tempDir("omc-usage-over-");
+  const login = { accessToken: "made-up", refreshToken: "made-up", expiresAt: Date.now() - 1000 };
+  writeFileSync(join(over, ".credentials.json"), JSON.stringify({ claudeAiOauth: login }));
+  const ran = await readUsage(async () => ({ status: 200, json: async () => ({}) }), over);
+  assert.ok(!ran.ok && ran.ranOut && !ran.loggedOut);
 }
 
 // Minute rounding of resets_at against the limit-wait re-check: a reset at 17:00:29 reads as
@@ -208,8 +230,28 @@ assert.equal(!noHeader.ok && noHeader.retryAfterMs, 60_000);
     stillLimitedUntil(ok([win(100, now + 5000), win(100, now + 9000)]), now),
     now + 9000,
   );
+  const fable = { ...win(100, now + 9000), model: "Fable" };
+  assert.equal(stillLimitedUntil(ok([fable]), now, "claude-opus-5-6"), undefined);
+  assert.equal(stillLimitedUntil(ok([fable]), now, "claude-fable-5-2"), now + 9000);
   assert.equal(stillLimitedUntil(ok([win(99, now + 5000)]), now), undefined);
+  /** What a wait for `resetAt` asks for. */
+  const near = (resetAt: number) => ({ resetAt, percent: 90 });
+  // The refusal named this reset: figures a little behind still show that limit.
+  assert.equal(stillLimitedUntil(ok([win(99, now + 5000)]), now, undefined, near(now)), now + 5000);
+  assert.equal(stillLimitedUntil(ok([win(3, now + 5000)]), now, undefined, near(now)), undefined);
+  assert.equal(stillLimitedUntil(ok([win(99, now + 5e6)]), now, undefined, near(now)), undefined);
   assert.equal(stillLimitedUntil(ok([win(100, now - 1)]), now), undefined);
+  // A session not loaded yet names no model: a nearly full week of one may be what it waits for.
+  const soon = Date.now() + 5000;
+  const week = { ...win(99, soon), model: "Fable" };
+  assert.equal(limitStanding(ok([week]), undefined, near(soon)), "unknown");
+  assert.equal(limitStanding(ok([week]), undefined), "open");
+  assert.equal(limitStanding(ok([week]), "claude-fable-5-2", near(soon)), soon);
+  assert.equal(limitStanding(ok([week]), "claude-opus-5-6", near(soon)), "open");
+  assert.equal(
+    limitStanding({ ...ok([week]), extraUsage: true }, undefined, near(soon)),
+    "unknown",
+  );
   assert.equal(stillLimitedUntil(ok([win(100, null)]), now), undefined);
   assert.equal(stillLimitedUntil({ ok: false, error: "x" }, now), undefined);
   assert.equal(
@@ -519,7 +561,19 @@ console.log("breakdown-cache ok");
   };
 
   const reader = () => createUsageReader(file, fake, () => clock);
-  const flush = () => sleep(30);
+
+  /** The `limitedUntil` the background save last put on disk for `home`: undefined before the
+   *  first save lands, so a poll can wait for it. */
+  const onDisk = (): number | undefined => {
+    try {
+      const entry = objectOf(objectOf(JSON.parse(readFileSync(file, "utf8"))).entries)[home];
+      const until = objectOf(entry).limitedUntil;
+
+      return typeof until === "number" ? until : undefined;
+    } catch {
+      return undefined;
+    }
+  };
 
   const first = reader();
   // many tabs asking at once share one read; later asks inside the cache life read nothing
@@ -529,7 +583,7 @@ console.log("breakdown-cache ok");
   clock += 60_000;
   await first(home);
   assert.equal(calls, 1);
-  await flush();
+  await until(() => onDisk() !== undefined);
 
   // a restart (new reader, same file) with the endpoint limited: last good figures, not an error
   mode = "limited";
@@ -542,7 +596,7 @@ console.log("breakdown-cache ok");
   await second(home);
   await second(home);
   assert.equal(calls, 2);
-  await flush();
+  await until(() => (onDisk() ?? 0) > 0);
 
   // the backoff deadline survived a second restart too
   const third = reader();
@@ -556,8 +610,8 @@ console.log("breakdown-cache ok");
   const back = await third(home);
   assert.equal(calls, 3);
   assert.ok(back.ok && back.stale === undefined);
-  await flush();
-  assert.equal(JSON.parse(readFileSync(file, "utf8")).entries[home].limitedUntil, 0);
+  await until(() => onDisk() === 0);
+  assert.equal(onDisk(), 0);
 
   // any failure with a good reply known shows it, stale; another login's figures are never lent
   mode = "down";
@@ -599,7 +653,7 @@ console.log("breakdown-cache ok");
   );
 
   const bare = await fresh(home);
-  assert.deepEqual(!bare.ok && bare.error, "usage endpoint rate limited");
+  assert.match(bare.ok ? "" : bare.error, /^Anthropic limits how often/);
 
   // repeated 429s back off longer, up to a ceiling; a long Retry-After wins
   assert.equal(backoffMs(undefined, 1), 60_000);
@@ -613,11 +667,13 @@ console.log("breakdown-cache ok");
     writeFileSync(join(second, ".credentials.json"), readFileSync(join(home, ".credentials.json")));
     let disk = "";
     let writes = 0;
+    let landed = 0;
 
     const slowFirst = async (_file: string, value: unknown) => {
       const text = JSON.stringify(value);
       await sleep(writes++ === 0 ? 50 : 0);
       disk = text;
+      landed++;
     };
 
     const ok = async () => ({
@@ -627,7 +683,9 @@ console.log("breakdown-cache ok");
 
     const both = createUsageReader(join(dir, "order.json"), ok, () => clock, slowFirst);
     await Promise.all([both(home), both(second)]);
-    await sleep(120);
+
+    await until(() => landed > 1);
+
     assert.equal(writes, 2);
     // every login's reply, not just the slow first write's snapshot (which predates the second reply)
     const onDisk: Record<string, UsageMemo> = JSON.parse(disk).entries;

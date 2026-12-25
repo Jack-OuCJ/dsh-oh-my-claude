@@ -10,7 +10,8 @@
  *   - a `claude` stub first on `PATH` that exits 1, so code that resolves the default `command`
  *     never starts the installed CLI (it used to spawn `--help`, `--version` and lineup sessions);
  *   - no `ANTHROPIC_*`, `CLAUDE_CODE_*` or `CLAUDE_CONFIG_DIR` from the shell that ran the gate;
- *   - its own `DSH_OMC_STATE_DIR`.
+ *   - its own `DSH_OMC_STATE_DIR`, and a `TMPDIR` that goes with the box: a file that ends through
+ *     `process.exit` or a kill leaves its scratch folders, dozens a run.
  *
  * A file that runs past `OMC_TEST_TIMEOUT_MS` (default 300 s) is killed with its process group and
  * fails, so one hung keeper or socket test cannot hang the gate. Output is buffered per file and
@@ -18,7 +19,7 @@
  * lines.
  */
 import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,19 +58,24 @@ function isolatedEnv(box: string): NodeJS.ProcessEnv {
   env.HOME = join(box, "home");
   env.PATH = `${join(box, "bin")}:${process.env.PATH ?? ""}`;
   env.DSH_OMC_STATE_DIR = join(box, "state");
+  env.TMPDIR = join(box, "t");
 
   return env;
 }
 
-/** Makes `<box>/home`, `<box>/state` and `<box>/bin/claude`, a link to `false`, so a resolved
+/** Makes `<box>/home`, `<box>/state`, `<box>/t` (short: socket paths have a limit) and `<box>/bin/claude`, a link to `false`, so a resolved
  *  `claude` exits 1 at once with no output. */
 function makeBox(): string {
   const box = mkdtempSync(join(tmpdir(), "omc-test."));
 
   mkdirSync(join(box, "home"));
   mkdirSync(join(box, "state"));
+  mkdirSync(join(box, "t"));
   mkdirSync(join(box, "bin"));
-  symlinkSync("/bin/false", join(box, "bin", "claude"));
+  // A dangling stub lets PATH lookup continue to the installed CLI. Fail before starting a test.
+  const stub = realpathSync(process.platform === "darwin" ? "/usr/bin/false" : "/bin/false");
+
+  symlinkSync(stub, join(box, "bin", "claude"));
 
   return box;
 }
@@ -106,7 +112,12 @@ function runFile(file: string): Promise<{ file: string; ok: boolean; out: string
 
     child.on("close", (code) => {
       clearTimeout(timer);
-      rmSync(box, { recursive: true, force: true });
+
+      try {
+        rmSync(box, { recursive: true, force: true });
+      } catch {
+        // A test that failed left a folder nobody can write in; its report matters more.
+      }
 
       if (timedOut) {
         out += `\n[run-tests] killed after ${TIMEOUT_MS} ms (OMC_TEST_TIMEOUT_MS)\n`;

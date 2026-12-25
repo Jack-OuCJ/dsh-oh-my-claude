@@ -6,11 +6,15 @@ import {
   forgetLatest,
   isNewer,
   latestRelease,
-  latestVersion,
   profileFromPath,
   updateCommand,
   updateOffer,
+  updateRunEnd,
 } from "./update.js";
+
+/** Only the version of what `latestRelease` answers; undefined when it has no release. */
+const latestVersion = async (...args: Parameters<typeof latestRelease>) =>
+  (await latestRelease(...args))?.version;
 
 // Version order: numbers first, then a release beats its own prerelease; junk is never newer.
 assert.equal(isNewer("1.0.0", "1.0.1"), true);
@@ -217,3 +221,36 @@ assert.equal(atLeast("garbage", "0.1.6"), false);
   assert.deepEqual(await latestRelease("x", bare, 0), { version: "1.3.0", dshFloor: undefined });
   forgetLatest();
 }
+
+// dsh 0.3's plugin manager checks `engines.dsh` as well as the dsh peers, so the two ranges are one
+// claim and move together: 1.8.0 raised the peers to 0.3 and left engines on 0.2 (#419).
+{
+  const { readFileSync } = await import("node:fs");
+  const { default: z } = await import("@deepseek-ai/schemastery");
+  const { parsedWith } = await import("./schema-fits.js");
+
+  const Pkg = z.object({
+    engines: z.object({ dsh: z.string() }),
+    peerDependencies: z.object({
+      "@deepseek-ai/dsh-llm": z.string(),
+      "@deepseek-ai/dsh-brand": z.string(),
+    }),
+  });
+
+  const pkg = parsedWith(Pkg, readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+
+  assert.ok(pkg, "package.json names engines.dsh and both dsh peers");
+  assert.equal(pkg.engines.dsh, pkg.peerDependencies["@deepseek-ai/dsh-llm"]);
+  assert.equal(pkg.engines.dsh, pkg.peerDependencies["@deepseek-ai/dsh-brand"]);
+}
+
+// A finished `claude update`: only an answer that stayed on its version has nothing to retry.
+assert.equal(updateRunEnd({ ok: true, to: "2.1.357" }), "done");
+
+assert.equal(updateRunEnd({ ok: false, to: "2.1.356" }), "declined");
+
+assert.equal(updateRunEnd({ ok: false, to: "2.1.356", failed: true }), "failed", "no network");
+
+assert.equal(updateRunEnd({ ok: false, to: null }), "failed", "the box did not answer after it");
+
+assert.equal(updateRunEnd(undefined), "failed", "no run on record");

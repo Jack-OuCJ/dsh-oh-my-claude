@@ -6,6 +6,7 @@ import { UNHANDLED } from "./context.js";
 import type { RouteHandler } from "./context.js";
 import type { RouteCtx, SettingsScopeInfo } from "../sessions.js";
 import { listInstructions } from "../instructions.js";
+import { serverText } from "../locale.js";
 import { isMarketplaceSource, isPluginId, pluginRoster } from "../plugins.js";
 import { claudeMdDisabledBy } from "../switches.js";
 import type { ClaudeMdState } from "../switches.js";
@@ -42,7 +43,7 @@ export function settingsRoutes(c: RouteCtx): RouteHandler {
       settingsTexts,
       targetOf,
       userSettingsPathOf,
-      workspaceAt,
+      farFolderAt,
       writeWithBackup,
     } = c;
 
@@ -64,7 +65,7 @@ export function settingsRoutes(c: RouteCtx): RouteHandler {
         }
 
         if (scope === "managed") {
-          return json(res, 400, { error: "managed settings are read-only" });
+          return json(res, 400, { error: serverText("managedSettingsReadOnly") });
         }
 
         const cwd = await knownCwd(body.cwd, sessionPersistence);
@@ -73,12 +74,22 @@ export function settingsRoutes(c: RouteCtx): RouteHandler {
         // box that directory is on: a remote workspace's path is real over there and the
         // write is an ssh write like any other. Any other session on a box still has a
         // local cwd that need not exist there, which is what this refuses.
-        const target = targetOf(url, cwd);
-        const onWorkspace = workspaceAt(cwd) !== undefined;
+        const target = await targetOf(url, cwd);
+        const workspace = farFolderAt(url, cwd);
 
-        if (target.box.sshHost && scope !== "user" && !onWorkspace) {
+        if (target.box.sshHost && scope !== "user" && workspace === undefined) {
           return json(res, 400, {
-            error: "project and local settings do not reach an SSH box yet",
+            error: serverText("settingsNotOnBox"),
+          });
+        }
+
+        // The box's home stands in for a missing folder, and its settings are the user's own.
+        if (scope !== "user" && workspace !== undefined && target.cwd !== workspace.remoteCwd) {
+          return json(res, 400, {
+            error: serverText("workspaceFolderMissing", {
+              folder: workspace.remoteCwd,
+              host: workspace.host,
+            }),
           });
         }
 
@@ -86,7 +97,7 @@ export function settingsRoutes(c: RouteCtx): RouteHandler {
 
         if (path === undefined) {
           return json(res, 400, {
-            error: "project and local settings need a directory a dsh session is open in",
+            error: serverText("settingsNeedDir"),
           });
         }
 
@@ -120,7 +131,7 @@ export function settingsRoutes(c: RouteCtx): RouteHandler {
 
       // Project and local scope hang off the session's directory, which for a remote
       // workspace is its real path on its box; user scope stays with the named mount.
-      const { box, cwd } = targetOf(
+      const { box, cwd } = await targetOf(
         url,
         await knownCwd(url.searchParams.get("cwd"), sessionPersistence),
       );
@@ -171,7 +182,7 @@ export function settingsRoutes(c: RouteCtx): RouteHandler {
         return json(res, 405, { error: "method not allowed" });
       }
 
-      const { box, cwd } = targetOf(
+      const { box, cwd } = await targetOf(
         url,
         await knownCwd(url.searchParams.get("cwd"), sessionPersistence),
       );
@@ -276,7 +287,7 @@ export function settingsRoutes(c: RouteCtx): RouteHandler {
 
       if (!isMarketplaceSource(body.source)) {
         return json(res, 400, {
-          error: "a source is a URL, a path or a GitHub owner/repo",
+          error: serverText("marketplaceSource"),
         });
       }
 
@@ -358,7 +369,11 @@ export function settingsRoutes(c: RouteCtx): RouteHandler {
 
       const cwd = await knownCwd(url.searchParams.get("cwd"), sessionPersistence);
 
-      return json(res, 200, await featureSwitchesReply(c, url, cwd, settingsPath));
+      return json(
+        res,
+        200,
+        await featureSwitchesReply(c, url, cwd, settingsPath, url.searchParams.get("session")),
+      );
     }
 
     // What Claude Code loads for itself, for the one row on the context card that this
@@ -378,7 +393,7 @@ export function settingsRoutes(c: RouteCtx): RouteHandler {
         });
       }
 
-      const { box, cwd: at } = targetOf(url, cwd);
+      const { box, cwd: at } = await targetOf(url, cwd);
 
       const [files, texts] = await Promise.all([
         claudeHomeOf(box).then((home) => listInstructions(at, home, box)),

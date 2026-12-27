@@ -8,20 +8,22 @@ import type { Branded } from "@deepseek-ai/dsh-brand";
 import type { Readable, Writable } from "node:stream";
 import type {
   AdapterRegistrationHandle,
-  ContentBlock,
   DirectoryRegistrationHandle,
-  GenerateOptions,
   LlmAdapter,
+} from "@deepseek-ai/dsh-llm";
+import type {
+  ContentBlock,
+  GenerateOptions,
   ToolCallId,
   ToolResultMessage,
   Message,
   StreamChunk,
-} from "@deepseek-ai/dsh-llm";
+} from "@deepseek-ai/dsh-llm/types";
 import type { LocaleSettingsReader } from "./locale.js";
 
 /** Mirrors: @deepseek-ai/dsh-skill `SkillInvocationSource` and its `MessageSourceMap` entry: the
  *  source dsh's own skill injection writes, which the chat draws folded. */
-declare module "@deepseek-ai/dsh-llm" {
+declare module "@deepseek-ai/dsh-llm/types" {
   interface MessageSourceMap {
     "skill-invocation": {
       readonly kind: "skill-invocation";
@@ -357,7 +359,7 @@ export interface Workspace {
   id: WorkspaceId;
   title: string;
   sessionIds: ReadonlyArray<SessionId>;
-  /** Put a flushed session on this workspace's list; dsh checks its stored cwd is this path. */
+  /** Put a flushed session on this workspace's list; dsh rejects a different existing owner. */
   attachSession(sessionId: SessionId): Promise<void>;
 }
 
@@ -369,6 +371,8 @@ export interface WorkspaceRegistry {
   insertBefore(id: WorkspaceId, beforeId?: WorkspaceId): Promise<ReadonlyArray<WorkspaceId>>;
   get archivedSessionIds(): ReadonlyArray<SessionId>;
   archiveSession(sessionId: SessionId): Promise<void>;
+  resolveBySession?(sessionId: SessionId): Workspace | undefined;
+  findByMainDirectory?(path: string): Promise<ReadonlyArray<Workspace>>;
   resolveByPath(path: string): Promise<Workspace | undefined>;
   /** Takes a session off the archived list, under the registry's own lock. */
   unarchiveSession(sessionId: SessionId): Promise<void>;
@@ -585,7 +589,10 @@ export interface PluginContext {
   baseUrl?: string;
   /** The plugin's cordis fiber; `uid` turns null once a reload or a toggle disposes it. Optional:
    *  the suites' fakes carry none. */
-  fiber?: { readonly uid: number | null };
+  fiber?: {
+    readonly uid: number | null;
+    readonly entry?: { readonly options: { readonly id?: string } };
+  };
   llm: {
     registerConfigurableProviders: (
       providers: Array<{

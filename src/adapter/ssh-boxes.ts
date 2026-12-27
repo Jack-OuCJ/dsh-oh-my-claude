@@ -36,9 +36,9 @@ export function heldByOther(adapters: Map<string, ClaudeCodeAdapter>, providerId
 
 /**
  * Register `adapter` with dsh: its settings directory row, then the adapter itself. Undefined when
- * dsh refuses the adapter because a live mount of the other kind holds the id (an SSH box and an
- * account saved under one name from two tabs at once, or by hand): the directory row is taken back
- * and the refusal logged, so one bad pair never stops the rest of a reconcile. A previous scope's
+ * dsh refuses the directory or adapter because a live mount of the other kind holds the id (an SSH
+ * box and an account saved under one name from two tabs at once, or by hand). Roll back only this
+ * attempt's handles, so one bad pair never stops the rest of a reconcile. A previous scope's
  * mount, whose registration went with that scope, is not refused and is mounted over.
  */
 export function registerMount(
@@ -46,27 +46,31 @@ export function registerMount(
   adapter: ClaudeCodeAdapter,
   log: (level: string, msg: string) => void,
 ): { disposeAdapter: () => void; disposeDirectory: () => void } | undefined {
-  const disposeDirectory = ctx.llm.registerConfigurableProviders([
-    {
-      provider: adapter.providerId,
-      displayName: adapter.displayName,
-      settingsNs: adapter.settingsNs,
-      settingsPath: [],
-    },
-  ]);
+  let disposeDirectory: (() => void) | undefined;
+  let disposeAdapter: (() => void) | undefined;
 
   try {
-    const disposeAdapter = ctx.llm.registerAdapter([adapter.providerId], adapter);
-    adapter.registration = disposeAdapter;
+    disposeDirectory = ctx.llm.registerConfigurableProviders([
+      {
+        provider: adapter.providerId,
+        displayName: adapter.displayName,
+        settingsNs: adapter.settingsNs,
+        settingsPath: [],
+      },
+    ]);
+    const registration = ctx.llm.registerAdapter([adapter.providerId], adapter);
+    disposeAdapter = registration;
     // As the default mount gets it: a session untouched since a restart has no agent, and only the
     // controller brings one back to show what the Claude left running answered meanwhile.
     ctx.inject?.(["sessionController"], (host) => {
       adapter.sessionController = host.sessionController;
     });
+    adapter.registration = registration;
 
     return { disposeAdapter, disposeDirectory };
   } catch (error) {
-    disposeDirectory();
+    disposeAdapter?.();
+    disposeDirectory?.();
     log("warn", `${adapter.providerId} not mounted: ${errorText(error)}`);
 
     return undefined;

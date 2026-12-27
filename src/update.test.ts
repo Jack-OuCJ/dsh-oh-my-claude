@@ -237,11 +237,14 @@ assert.equal(atLeast("garbage", "0.1.6"), false);
     }),
   });
 
-  const pkg = parsedWith(Pkg, readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const manifest = readFileSync(new URL("../package.json", import.meta.url), "utf8");
+  const pkg = parsedWith(Pkg, manifest);
 
   assert.ok(pkg, "package.json names engines.dsh and both dsh peers");
   assert.equal(pkg.engines.dsh, pkg.peerDependencies["@deepseek-ai/dsh-llm"]);
   assert.equal(pkg.engines.dsh, pkg.peerDependencies["@deepseek-ai/dsh-brand"]);
+  assert.equal(dshFloor(manifest), "0.3.0-alpha.1", "the RC.1 development pin is not the floor");
+  assert.ok(pkg.engines.dsh.split(" || ").includes("0.4.0-rc.1"));
 }
 
 // A finished `claude update`: only an answer that stayed on its version has nothing to retry.

@@ -212,7 +212,9 @@ export function apply(ctx: PluginContext, config: Schemastery.TypeT<typeof Confi
     {
       provider: adapter.providerId,
       displayName: adapter.displayName,
-      settingsNs: adapter.settingsNs,
+      // Only a configured instance owns a Cordis row. Accounts and SSH boxes have their own
+      // settings and must not redirect edits to the default instance's row.
+      settingsNs: ctx.fiber?.entry?.options.id ?? adapter.settingsNs,
       settingsPath: [],
     },
   ]);

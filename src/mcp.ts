@@ -327,9 +327,22 @@ export async function openSession(
   const cwd =
     sessionOf?.header?.cwd ?? (sessionOf ? ctx.sessions.get(sessionOf.id)?.header?.cwd : undefined);
 
-  // dsh answers which workspace a folder belongs to; a folder that is gone belongs to none.
-  const here = async () =>
-    cwd ? await ctx.workspaceRegistry.resolveByPath(cwd).catch(() => undefined) : undefined;
+  // RC.1 decouples membership from cwd. Only an unowned session needs the directory fallback.
+  const here = async () => {
+    const owner = sessionOf && ctx.workspaceRegistry.resolveBySession?.(sessionOf.id);
+
+    if (owner || !cwd) {
+      return owner;
+    }
+
+    if (ctx.workspaceRegistry.findByMainDirectory) {
+      const matches = await ctx.workspaceRegistry.findByMainDirectory(cwd).catch(() => []);
+
+      return matches.length === 1 ? matches[0] : undefined;
+    }
+
+    return ctx.workspaceRegistry.resolveByPath(cwd).catch(() => undefined);
+  };
 
   const workspaceId = str(args.workspaceId) ?? (await here())?.id;
 

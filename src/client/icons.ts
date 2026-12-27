@@ -12,16 +12,12 @@
 // Each export below is the 0.1.7 name, looked up on the package with the pre-0.1.7 name as the
 // fallback. Props match on both lines (`size`, `className`).
 //
-// No supported dsh publishes the pre-0.1.7 names any more (checked against 0.2.3-alpha.3 and
-// alpha.4: every 0.1.7 name below is exported, no old one is). They stay because the primitives
-// dev type is held at 0.1.2-rc.1 (#387: the 0.2 client entry is a bundle Bun cannot import), and
-// that type declares only the old names; without one in common `tsc` rejects the assignment below.
-// When that dev type moves to a 0.2 line: drop every old name and keep the lookup and `blank`.
-// The lookup by name is the point: a glyph the installed dsh does not export draws nothing
+// RC.1 declares the permission icons as returning ReactNode. Retain the runtime fallbacks:
+// a glyph the installed dsh does not export draws nothing
 // instead of throwing React error #130.
 // oxlint-disable-next-line import/no-namespace
 import * as primitives from "@deepseek-ai/dsh-client-ui-primitives";
-import type { CSSProperties, JSX } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 /** What every icon component takes, on both dsh lines. */
 export interface IconProps {
@@ -32,7 +28,7 @@ export interface IconProps {
   style?: CSSProperties | undefined;
 }
 
-type IconComponent = (props: IconProps) => JSX.Element | null;
+type IconComponent = (props: IconProps) => ReactNode;
 
 /** Every name this plugin draws, under both schemes: the 0.1.7 name first, then the one 0.1.5 and
  *  0.1.6 published. Each is optional because the installed dsh only declares one of the pair. */
